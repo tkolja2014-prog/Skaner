@@ -1,0 +1,52 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find project (works with files or with an uploaded ZIP)
+        run: |
+          ROOT=""
+          if [ -f settings.gradle.kts ]; then
+            ROOT="."
+          else
+            for z in ./*.zip; do
+              if [ -f "$z" ]; then unzip -q -o "$z" -d _unz; fi
+            done
+            S="$(find _unz -name settings.gradle.kts 2>/dev/null | head -n 1)"
+            if [ -n "$S" ]; then ROOT="$(dirname "$S")"; fi
+          fi
+          if [ -z "$ROOT" ]; then echo "Project not found"; exit 1; fi
+          echo "Project root: $ROOT"
+          echo "ROOT=$ROOT" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Build debug APK
+        run: |
+          cd "$ROOT"
+          gradle assembleDebug --no-daemon --stacktrace
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/out/Skaner.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Skaner-APK
+          path: out/Skaner.apk
